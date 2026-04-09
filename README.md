@@ -16,19 +16,20 @@
   - [5.2 Checkout (Form Redirect)](#52-checkout-form-redirect)
   - [5.3 Callback (Server-to-Server Notification)](#53-callback-server-to-server-notification)
   - [5.4 Get Payment Status](#54-get-payment-status)
-  - [5.5 Refund / Reverse](#55-refund--reverse)
-  - [5.6 Save Card (Tokenization)](#56-save-card-tokenization)
-  - [5.7 Pay with Saved Card](#57-pay-with-saved-card)
-  - [5.8 Save Card with First Payment](#58-save-card-with-first-payment)
-  - [5.9 Disbursement (Payout to Card)](#59-disbursement-payout-to-card)
-  - [5.10 Pre-Authorization](#510-pre-authorization)
-  - [5.11 Complete Pre-Authorization](#511-complete-pre-authorization)
-  - [5.12 Split Payments](#512-split-payments)
-  - [5.13 Apple Pay & Google Pay (Token Widget)](#513-apple-pay--google-pay-token-widget)
-  - [5.14 Google Pay (Mobile Native)](#514-google-pay-mobile-native)
-  - [5.15 Wallet Payments](#515-wallet-payments)
-  - [5.16 Invoices](#516-invoices)
-  - [5.17 Heartbeat](#517-heartbeat)
+  - [5.5 Refund](#55-refund)
+  - [5.6 Reverse (Cancel / Void)](#56-reverse-cancel--void)
+  - [5.7 Save Card (Tokenization)](#57-save-card-tokenization)
+  - [5.8 Pay with Saved Card](#58-pay-with-saved-card)
+  - [5.9 Save Card with First Payment](#59-save-card-with-first-payment)
+  - [5.10 Disbursement (Payout to Card)](#510-disbursement-payout-to-card)
+  - [5.11 Pre-Authorization](#511-pre-authorization)
+  - [5.12 Complete Pre-Authorization](#512-complete-pre-authorization)
+  - [5.13 Split Payments](#513-split-payments)
+  - [5.14 Apple Pay & Google Pay (Token Widget)](#514-apple-pay--google-pay-token-widget)
+  - [5.15 Google Pay (Mobile Native)](#515-google-pay-mobile-native)
+  - [5.16 Wallet Payments](#516-wallet-payments)
+  - [5.17 Invoices](#517-invoices)
+  - [5.18 Heartbeat](#518-heartbeat)
 - [6. Payment Statuses](#6-payment-statuses)
 - [7. Bank Response Codes](#7-bank-response-codes)
 - [8. Code Examples](#8-code-examples)
@@ -119,6 +120,30 @@ signature = base64_encode(sha1_raw(signature_string))
 ```
 
 > **Important:** The `sha1` function must return **raw binary output** (20 bytes), not a hex string. The raw bytes are then Base64-encoded.
+
+### Worked Example
+
+Given:
+- `private_key` = `d3hjsl38sd8kdfhbcea0be04eafde9e8e2bad2fb092d`
+- `json_string` = `{"public_key":"i000000001","amount":"30.75","currency":"AZN","description":"test payment","order_id":"1"}`
+
+**Step 1 — Base64-encode the JSON:**
+
+```
+data = eyJwdWJsaWNfa2V5IjoiaTAwMDAwMDAwMSIsImFtb3VudCI6IjMwLjc1IiwiY3VycmVuY3kiOiJBWk4iLCJkZXNjcmlwdGlvbiI6InRlc3QgcGF5bWVudCIsIm9yZGVyX2lkIjoiMSJ9
+```
+
+**Step 2 — Concatenate for signing:**
+
+```
+sgn_string = d3hjsl38sd8kdfhbcea0be04eafde9e8e2bad2fb092d + eyJwdWJsaWNfa2V5IjoiaTAwMDAwMDAwMSIsImFtb3VudCI6IjMwLjc1IiwiY3VycmVuY3kiOiJBWk4iLCJkZXNjcmlwdGlvbiI6InRlc3QgcGF5bWVudCIsIm9yZGVyX2lkIjoiMSJ9 + d3hjsl38sd8kdfhbcea0be04eafde9e8e2bad2fb092d
+```
+
+**Step 3 — SHA-1 hash (raw) then Base64-encode:**
+
+```
+signature = a76GNudqblZtV8qF199hctA+cG0=
+```
 
 ### Pseudocode
 
@@ -338,11 +363,42 @@ Check the current status of a transaction.
 
 ---
 
-### 5.5 Refund / Reverse
+### 5.5 Refund
+
+**Endpoint:** `POST https://epoint.az/api/1/refund`
+
+Refund a completed transaction. Supports both full and partial refunds. Use this for returning money to the customer after a successful payment has been settled.
+
+#### Request Parameters (JSON payload)
+
+| Parameter | Required | Type | Description |
+|-----------|----------|------|-------------|
+| `public_key` | Yes | String | Merchant identifier |
+| `transaction` | Yes | String | Epoint transaction ID to refund |
+| `amount` | Yes | Number | Refund amount (can be less than original for partial refund) |
+| `currency` | Yes | String | Currency: `AZN` |
+
+#### Response
+
+```json
+{
+  "status": "success",
+  "message": ""
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `status` | `success` or `failed` |
+| `message` | Error/status message |
+
+---
+
+### 5.6 Reverse (Cancel / Void)
 
 **Endpoint:** `POST https://epoint.az/api/1/reverse`
 
-Reverse (refund) a transaction. Supports both full and partial refunds.
+Cancel (void) a transaction. Typically used for same-day cancellations before settlement. Supports both full and partial amounts.
 
 #### Request Parameters (JSON payload)
 
@@ -351,7 +407,7 @@ Reverse (refund) a transaction. Supports both full and partial refunds.
 | `public_key` | Yes | String | Merchant identifier |
 | `language` | Yes | String | Language: `az`, `en`, `ru` |
 | `transaction` | Yes | String | Epoint transaction ID to reverse |
-| `amount` | No | Number | Refund amount (for partial refund). Omit for full refund |
+| `amount` | No | Number | Amount to reverse (for partial cancellation). Omit for full reversal |
 | `currency` | Yes | String | Currency: `AZN` |
 
 #### Response
@@ -370,7 +426,7 @@ Reverse (refund) a transaction. Supports both full and partial refunds.
 
 ---
 
-### 5.6 Save Card (Tokenization)
+### 5.7 Save Card (Tokenization)
 
 **Endpoint:** `POST https://epoint.az/api/1/card-registration`
 
@@ -418,7 +474,7 @@ The user is redirected to `redirect_url` to enter card details. After completion
 
 ---
 
-### 5.7 Pay with Saved Card
+### 5.8 Pay with Saved Card
 
 **Endpoint:** `POST https://epoint.az/api/1/execute-pay`
 
@@ -452,7 +508,7 @@ Charge a previously saved card using its `card_id`. No user interaction required
 
 ---
 
-### 5.8 Save Card with First Payment
+### 5.9 Save Card with First Payment
 
 **Endpoint:** `POST https://epoint.az/api/1/card-registration-with-pay`
 
@@ -502,7 +558,7 @@ Register a card and charge a payment simultaneously. The user enters card detail
 
 ---
 
-### 5.9 Disbursement (Payout to Card)
+### 5.10 Disbursement (Payout to Card)
 
 **Endpoint:** `POST https://epoint.az/api/1/refund-request`
 
@@ -536,7 +592,7 @@ Send funds to a previously saved payout card (registered with `refund: 1`).
 
 ---
 
-### 5.10 Pre-Authorization
+### 5.11 Pre-Authorization
 
 **Endpoint:** `POST https://epoint.az/api/1/pre-auth-request`
 
@@ -566,11 +622,15 @@ Hold (block) funds on the customer's card without capturing. The amount is reser
 }
 ```
 
-The customer is redirected to the payment page. After entering card details, Epoint holds the funds and sends a callback to `result_url`.
+The customer is redirected to the payment page. After entering card details, Epoint holds the funds and sends a callback to `result_url` with payment details and the transaction status.
+
+#### Callback Data Fields
+
+Same as standard payment callback (see [5.3 Callback](#53-callback-server-to-server-notification)).
 
 ---
 
-### 5.11 Complete Pre-Authorization
+### 5.12 Complete Pre-Authorization
 
 **Endpoint:** `POST https://epoint.az/api/1/pre-auth-complete`
 
@@ -586,13 +646,26 @@ Capture (complete) a previously pre-authorized payment. You can capture the full
 | `amount` | Yes | Number | Amount to capture (can be ≤ pre-authorized amount) |
 | `transaction` | Yes | String | Epoint transaction ID from the pre-auth (e.g., `te001111111`) |
 
+#### Response
+
+```json
+{
+  "status": "success"
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `status` | `success` or `error` |
+| `message` | Error message (if failed) |
+
 ---
 
-### 5.12 Split Payments
+### 5.13 Split Payments
 
 Split payments allow you to divide a single payment between two merchants.
 
-#### 5.12.1 Create Split Payment
+#### 5.13.1 Create Split Payment
 
 **Endpoint:** `POST https://epoint.az/api/1/split-request`
 
@@ -632,7 +705,7 @@ Same as standard callback, plus:
 |-----------|-------------|
 | `split_amount` | Amount paid to the secondary merchant |
 
-#### 5.12.2 Split Payment with Saved Card
+#### 5.13.2 Split Payment with Saved Card
 
 **Endpoint:** `POST https://epoint.az/api/1/split-execute-pay`
 
@@ -648,7 +721,22 @@ Same as standard callback, plus:
 | `currency` | Yes | String | Currency: `AZN` |
 | `description` | No | String | Description. Max 1000 characters |
 
-#### 5.12.3 Save Card with First Split Payment
+#### Response
+
+| Parameter | Description |
+|-----------|-------------|
+| `status` | `success` or `failed` |
+| `transaction` | Epoint transaction ID |
+| `bank_transaction` | Bank transaction reference |
+| `bank_response` | Bank response description |
+| `rrn` | Retrieval Reference Number |
+| `card_mask` | Masked card: `123456******1234` |
+| `card_name` | Cardholder name |
+| `amount` | Payment amount |
+| `split_amount` | Amount paid to the secondary merchant |
+| `message` | Error message (if failed) |
+
+#### 5.13.3 Save Card with First Split Payment
 
 **Endpoint:** `POST https://epoint.az/api/1/split-card-registration-with-pay`
 
@@ -667,11 +755,32 @@ Combines card registration with a split payment.
 | `success_redirect_url` | No | String | Custom success redirect URL |
 | `error_redirect_url` | No | String | Custom error redirect URL |
 
-**Response** includes `transaction`, `redirect_url`, and `card_id`.
+#### Response
+
+Initial response includes `status`, `transaction`, `redirect_url`, and `card_id`.
+
+#### Callback Data Fields
+
+| Parameter | Description |
+|-----------|-------------|
+| `status` | `success` or `failed` |
+| `code` | `000` = successful |
+| `card_id` | Unique card token for future payments |
+| `order_id` | Your order ID |
+| `transaction` | Epoint transaction ID |
+| `bank_transaction` | Bank transaction reference |
+| `bank_response` | Bank response description |
+| `operation_code` | `200` = card registration with first payment |
+| `rrn` | Retrieval Reference Number |
+| `card_mask` | Masked card: `123456******1234` |
+| `card_name` | Cardholder name |
+| `amount` | Payment amount |
+| `split_amount` | Amount paid to the secondary merchant |
+| `other_attr` | Additional parameters |
 
 ---
 
-### 5.13 Apple Pay & Google Pay (Token Widget)
+### 5.14 Apple Pay & Google Pay (Token Widget)
 
 Epoint provides an embeddable widget for Apple Pay and Google Pay web payments.
 
@@ -720,7 +829,7 @@ window.addEventListener('message', function(event) {
 
 ---
 
-### 5.14 Google Pay (Mobile Native)
+### 5.15 Google Pay (Mobile Native)
 
 For native mobile app integration:
 
@@ -732,11 +841,11 @@ For native mobile app integration:
 
 ---
 
-### 5.15 Wallet Payments
+### 5.16 Wallet Payments
 
 Epoint supports digital wallet payments (M10, BirBank, and others). This is a two-step process: retrieve available wallets, then create a payment.
 
-#### 5.15.1 Get Available Wallets
+#### 5.16.1 Get Available Wallets
 
 **Endpoint:** `POST https://epoint.az/api/1/wallet/status`
 
@@ -757,7 +866,7 @@ Returns a flat JSON object mapping wallet IDs to wallet names:
 }
 ```
 
-#### 5.15.2 Create Wallet Payment
+#### 5.16.2 Create Wallet Payment
 
 **Endpoint:** `POST https://epoint.az/api/1/wallet/payment`
 
@@ -779,7 +888,7 @@ The response structure depends on the wallet type. Generally includes `status`, 
 
 ---
 
-### 5.16 Invoices
+### 5.17 Invoices
 
 Epoint provides a full invoice management API.
 
@@ -787,7 +896,7 @@ Epoint provides a full invoice management API.
 
 All invoice endpoints use the standard `data` + `signature` authentication.
 
-#### 5.16.1 Create Invoice
+#### 5.17.1 Create Invoice
 
 **Endpoint:** `POST https://epoint.az/api/1/invoices/create`
 
@@ -810,7 +919,7 @@ All invoice endpoints use the standard `data` + `signature` authentication.
 
 > Optional: attach images via `invoice_images[]` parameter (jpg, png, jpeg, svg, bmp).
 
-#### 5.16.2 Update Invoice
+#### 5.17.2 Update Invoice
 
 **Endpoint:** `POST https://epoint.az/api/1/invoices/update`
 
@@ -820,7 +929,7 @@ Same parameters as Create, plus:
 |-----------|----------|------|-------------|
 | `id` | Yes | Number | Invoice ID to update |
 
-#### 5.16.3 View Invoice
+#### 5.17.3 View Invoice
 
 **Endpoint:** `POST https://epoint.az/api/1/invoices/view`
 
@@ -829,7 +938,7 @@ Same parameters as Create, plus:
 | `public_key` | Yes | String | Merchant identifier |
 | `id` | Yes | Number | Invoice ID |
 
-#### 5.16.4 List Invoices
+#### 5.17.4 List Invoices
 
 **Endpoint:** `POST https://epoint.az/api/1/invoices/list`
 
@@ -839,7 +948,7 @@ Same parameters as Create, plus:
 | `type` | No | String | Filter: `incoming`, `outgoing`, `static` |
 | `order` | No | String | Sort: `ascending`, `descending` |
 
-#### 5.16.5 Send Invoice via SMS
+#### 5.17.5 Send Invoice via SMS
 
 **Endpoint:** `POST https://epoint.az/api/1/invoices/send-sms`
 
@@ -849,7 +958,7 @@ Same parameters as Create, plus:
 | `id` | Yes | Number | Invoice ID |
 | `phone` | Yes | String | Recipient phone number |
 
-#### 5.16.6 Send Invoice via Email
+#### 5.17.6 Send Invoice via Email
 
 **Endpoint:** `POST https://epoint.az/api/1/invoices/send-email`
 
@@ -861,7 +970,7 @@ Same parameters as Create, plus:
 
 ---
 
-### 5.17 Heartbeat
+### 5.18 Heartbeat
 
 **Endpoint:** `GET https://epoint.az/api/heartbeat`
 
@@ -1196,7 +1305,8 @@ def verify_callback(data: str, received_signature: str) -> bool:
 | `/api/1/request` | POST | Create payment order (returns redirect URL) |
 | `/api/1/checkout` | POST | Direct form redirect to payment page |
 | `/api/1/get-status` | POST | Check payment status |
-| `/api/1/reverse` | POST | Refund/reverse a transaction |
+| `/api/1/refund` | POST | Refund a settled transaction (full or partial) |
+| `/api/1/reverse` | POST | Cancel/void a transaction |
 | `/api/1/card-registration` | POST | Save card (tokenize) |
 | `/api/1/execute-pay` | POST | Pay with saved card |
 | `/api/1/card-registration-with-pay` | POST | Save card + first payment |
